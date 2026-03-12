@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SaniX Growminio Writing Forge</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #080b12; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0c1018; }
+    ::-webkit-scrollbar-thumb { background: #1f2937; border-radius: 3px; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    // ── YOUR API KEY ─────────────────────────────────────────────────────────
+    // Paste your Anthropic API key below between the quotes
+    const ANTHROPIC_API_KEY = "YOUR_ANTHROPIC_API_KEY_HERE";
+    // ─────────────────────────────────────────────────────────────────────────
+
+    function parseTable(lines) {
+      const rows = lines.map(l => l.replace(/^\||\|$/g, "").split("|").map(c => c.trim()));
+      const head = rows[0];
+      const body = rows.slice(2);
+      return (
+        React.createElement("div", { style: { overflowX: "auto", margin: "12px 0" } },
+          React.createElement("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 12 } },
+            React.createElement("thead", null,
+              React.createElement("tr", null, head.map((h, i) =>
+                React.createElement("th", { key: i, style: { background: "rgba(245,158,11,0.15)", color: "#f59e0b", padding: "8px 12px", textAlign: "left", borderBottom: "2px solid rgba(245,158,11,0.3)", fontWeight: 600, whiteSpace: "nowrap" } }, h)
+              ))
+            ),
+            React.createElement("tbody", null,
+              body.map((row, ri) =>
+                React.createElement("tr", { key: ri, style: { background: ri % 2 === 0 ? "transparent" : "rgba(255,255,255,0.02)" } },
+                  row.map((cell, ci) =>
+                    React.createElement("td", { key: ci, style: { padding: "7px 12px", borderBottom: "1px solid #1a2030", color: "#cbd5e1", verticalAlign: "top" } }, renderInline(cell))
+                  )
+                )
+              )
+            )
+          )
+        )
+      );
+    }
+
+    function renderInline(text) {
+      const parts = text.split(/(\*\*[^*]+\*\*)/g);
+      return parts.map((p, i) =>
+        p.startsWith("**") && p.endsWith("**")
+          ? React.createElement("strong", { key: i, style: { color: "#fff", fontWeight: 600 } }, p.slice(2, -2))
+          : p
+      );
+    }
+
+    function MdView({ content }) {
+      if (!content) return null;
+      const lines = content.split("\n");
+      const out = [];
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (line.startsWith("|") && i + 1 < lines.length && /^\|[-| :]+\|/.test(lines[i + 1] || "")) {
+          const tLines = [];
+          while (i < lines.length && lines[i].startsWith("|")) { tLines.push(lines[i]); i++; }
+          out.push(React.createElement("div", { key: "t" + i }, parseTable(tLines)));
+          continue;
+        }
+        if (line.startsWith("#### ")) out.push(React.createElement("h4", { key: i, style: { color: "#fbbf24", fontWeight: 600, margin: "12px 0 4px", fontSize: 13 } }, line.slice(5)));
+        else if (line.startsWith("### ")) out.push(React.createElement("h3", { key: i, style: { color: "#f59e0b", fontWeight: 600, margin: "16px 0 6px", fontSize: 14 } }, line.slice(4)));
+        else if (line.startsWith("## ")) out.push(React.createElement("h2", { key: i, style: { color: "#f59e0b", fontWeight: 700, fontSize: 15, margin: "24px 0 8px", paddingBottom: 6, borderBottom: "1px solid rgba(245,158,11,0.2)" } }, line.slice(3)));
+        else if (line.startsWith("# ")) out.push(React.createElement("h1", { key: i, style: { color: "#fbbf24", fontWeight: 700, fontSize: 18, margin: "20px 0 8px" } }, line.slice(2)));
+        else if (line.startsWith("---")) out.push(React.createElement("hr", { key: i, style: { border: "none", borderTop: "1px solid #1e2130", margin: "16px 0" } }));
+        else if (line.startsWith("- ") || line.startsWith("* "))
+          out.push(React.createElement("div", { key: i, style: { display: "flex", gap: 8, margin: "3px 0 3px 12px" } }, React.createElement("span", { style: { color: "#f59e0b", flexShrink: 0, marginTop: 1 } }, "•"), React.createElement("span", { style: { color: "#cbd5e1" } }, renderInline(line.slice(2)))));
+        else if (/^\d+\.\s/.test(line)) {
+          const m = line.match(/^(\d+)\.\s(.*)$/);
+          out.push(React.createElement("div", { key: i, style: { display: "flex", gap: 8, margin: "3px 0 3px 12px" } }, React.createElement("span", { style: { color: "#f59e0b", flexShrink: 0, minWidth: 18 } }, m[1] + "."), React.createElement("span", { style: { color: "#cbd5e1" } }, renderInline(m[2]))));
+        } else if (line.startsWith("> "))
+          out.push(React.createElement("blockquote", { key: i, style: { borderLeft: "3px solid #f59e0b", margin: "10px 0", padding: "8px 14px", background: "rgba(245,158,11,0.06)", color: "#94a3b8", fontStyle: "italic", borderRadius: "0 6px 6px 0" } }, renderInline(line.slice(2))));
+        else if (line.trim() === "")
+          out.push(React.createElement("div", { key: i, style: { height: 6 } }));
+        else
+          out.push(React.createElement("p", { key: i, style: { color: "#cbd5e1", margin: "3px 0", lineHeight: 1.7 } }, renderInline(line)));
+        i++;
+      }
+      return React.createElement("div", { style: { fontSize: 13 } }, out);
+    }
+
+    const INTENT_OPTIONS = ["Informational", "Navigational", "Transactional", "Local / Commercial"];
+
+    function App() {
+      const [phase, setPhase] = useState(0);
+      const [inp, setInp] = useState({ bizName: "", url: "", topic: "", pk: "", sk: "", entities: "", intent: "Informational", contentType: "Blog Post", compUrls: "" });
+      const [brandData, setBrandData] = useState("");
+      const [research, setResearch] = useState("");
+      const [outline, setOutline] = useState("");
+      const [article, setArticle] = useState("");
+      const [loading, setLoading] = useState(false);
+      const [loadMsg, setLoadMsg] = useState("");
+      const [loadStep, setLoadStep] = useState(0);
+      const [err, setErr] = useState("");
+      const [oNotes, setONotes] = useState("");
+      const [aNotes, setANotes] = useState("");
+      const [copied, setCopied] = useState("");
+
+      const set = (k, v) => setInp(p => ({ ...p, [k]: v }));
+
+      const api = async (system, user, maxT = 8000) => {
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": ANTHROPIC_API_KEY,
+            "anthropic-version": "2023-06-01",
+            "anthropic-dangerous-direct-browser-access": "true"
+          },
+          body: JSON.stringify({ model: "claude-sonnet-4-20250514", max_tokens: maxT, system, messages: [{ role: "user", content: user }] }),
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error.message);
+        return data.content.filter(b => b.type === "text").map(b => b.text).join("\n");
+      };
+
+      const runFullResearch = async () => {
+        setLoading(true); setErr(""); setLoadStep(1);
+        try {
+          setLoadMsg("Analyzing firm website...");
+          const brandSys = `You are a legal content strategist. Analyze the business name and URL to extract brand context for SEO content production.
+
+Return a structured brand profile:
+
+## FIRM IDENTITY
+- Legal name, common name, tagline, practice type, plaintiff-only or defence
+
+## FIRM FACTS
+- Founded year, lead lawyers, bar admissions, registration numbers, associations, awards, languages
+
+## CONTACT AND LOCATION
+- Address, phone, email, hours, intake availability, primary city, service area, offices
+
+## FEES AND CTA
+- Fee structure, approved contingency phrasing, CTA wording
+
+## SERVICES
+- All PI or legal services offered
+
+## TONE AND COMPLIANCE
+- Tone style inferred from website, compliance notes, phrases to avoid, approved phrases
+
+Mark inferred items with [inferred]. Be specific. No filler.`;
+
+          const brand = await api(brandSys, `Business Name: ${inp.bizName}\nWebsite URL: ${inp.url}\n\nAnalyze and extract full brand context.`);
+          setBrandData(brand);
+
+          setLoadStep(2);
+          setLoadMsg("Fetching competitor pages...");
+
+          let competitorContent = "";
+          const compUrls = (inp.compUrls || "").split("\n").map(u => u.trim()).filter(u => u.startsWith("http"));
+
+          if (compUrls.length > 0) {
+            const fetched = await Promise.allSettled(
+              compUrls.slice(0, 3).map(async (url, i) => {
+                try {
+                  const r = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(url)}`);
+                  const d = await r.json();
+                  const text = d.contents
+                    ? d.contents.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "").replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, 5000)
+                    : "Could not fetch.";
+                  return `### Competitor ${i + 1}: ${url}\n${text}`;
+                } catch {
+                  return `### Competitor ${i + 1}: ${url}\nCould not fetch — analyze from URL and topic knowledge.`;
+                }
+              })
+            );
+            competitorContent = fetched.map(r => r.status === "fulfilled" ? r.value : "Fetch failed.").join("\n\n");
+          }
+
+          setLoadMsg("Running SERP and competitor deep analysis...");
+
+          const resSys = `You are a Senior SEO Content Strategist for personal injury law firm content. Be specific and accurate. No filler. Flag legal figures with [VERIFY].
+
+## 1. SERP ANALYSIS
+Keyword intent, dominant ranking content types, featured snippet format, top 3 SERP page structures.
+
+## 2. COMPETITOR ANALYSIS
+Analyze EACH provided competitor URL. Use fetched content if available, otherwise infer from URL and topic knowledge.
+
+For each:
+### Competitor [N] — [URL]
+- **Structure:** H2/H3 flow, section order, depth
+- **Tone:** Where educational, emotional, salesy — what works, what hurts
+- **Gaps:** Topics ignored, unanswered questions, missing angles
+- **E-E-A-T:** Trust signals used, where weak
+- **Visuals Used:** Tables, lists, comparisons present or missing
+- **Est. Word Count:**
+
+## 3. KEYWORD AND ENTITY VALIDATION
+- Primary keyword intent confirmed or flagged
+- Secondary keywords: mark IRRELEVANT if off-topic
+- Entity table: | Entity | Category | Purpose | Status |
+- Add 2-3 missing high-value entities
+
+## 4. LOCAL CONTEXT
+State laws, statute of limitations, local courts, regional signals. All figures [VERIFY].
+
+## 5. CONTENT STRATEGY
+- 5 things all competitors cover (must include)
+- 5 gaps to own
+- 3 firm differentiation angles
+- Top 5 FAQ questions real users ask (for article FAQ)`;
+
+          const resUser = `BRAND CONTEXT:\n${brand}\n\nTOPIC: ${inp.topic}\nPRIMARY KEYWORD: ${inp.pk}\nSECONDARY KEYWORDS: ${inp.sk}\nENTITIES: ${inp.entities}\nSEARCH INTENT: ${inp.intent}\nCONTENT TYPE: ${inp.contentType}\nBUSINESS: ${inp.bizName} | ${inp.url}\n\n${competitorContent ? `COMPETITOR CONTENT:\n${competitorContent}` : "No competitor URLs — infer from SERP knowledge."}`;
+
+          const res = await api(resSys, resUser);
+          setResearch(res);
+          setPhase(2);
+        } catch (e) { setErr(e.message); }
+        setLoading(false); setLoadStep(0);
+      };
+
+      const runOutline = async (revise = false) => {
+        setLoading(true); setErr("");
+        setLoadMsg(revise ? "Revising outline..." : "Building content outline and brief...");
+        try {
+          const sys = `You are a Senior SEO Content Strategist and Outline Architect for personal injury law firm content.
+
+PRIORITIES: Empathy first. Authority second. Action third.
+LEGAL SAFETY: No outcome guarantees. Use cautious phrasing. Flag [VERIFY] on stats or legal figures.
+
+Generate a complete, writer-ready content outline:
+
+---
+## CONTENT METADATA
+**Title Options (3):** (value-driven, keyword-natural)
+**Meta Description:** (150-160 chars, keyword-rich)
+**Primary Keyword:** | **Secondary Keywords:**
+**Word Count Target:** 3000-3500 words
+
+---
+## INTRODUCTION
+**Hook:** (empathetic question or statement — zero CTA, zero business promo)
+**Direct Answer:** (brief clear answer)
+**Expertise Mention:** (1 line with firm name)
+**Takeaway Lead-in:** (e.g. "Here's what this guide covers:")
+**Takeaway Bullets (3-5):**
+**Word Count:** 300-350 words
+
+---
+## MAIN BODY H2/H3 STRUCTURE
+(6-10 H2s with 2-4 H3s each)
+
+For each H2/H3:
+### H2: [Question-based heading]
+**Purpose:** (1 line)
+**Intent Served:**
+**Entity Focus:**
+**Trust / Example Note:**
+**Visual Element:** (table / bullet list / comparison / none — specify clearly)
+**Word Count:** 150-200 words
+
+#### H3: [Statement heading]
+**Purpose:** (1 line)
+**Key Points:** (2-3 bullets)
+
+---
+## SOFT MID-CONTENT CTA
+**Placement:** After H2 #3 or #4
+**Suggested Copy:** (firm name + city, one sentence, subtle)
+
+---
+## WHY CHOOSE US SECTION
+**Heading:** (e.g. "Why [Firm Name] Is the Right Choice After [Incident]")
+**Table:** Firm advantage comparison table with columns: Advantage | What It Means for You
+**USP Bullets (3-4):** (specific, factual, from brand context)
+**Trust Paragraph:** (1 short paragraph — awards, experience, languages, availability)
+**Word Count:** 250-300 words
+
+---
+## FAQ SECTION
+**5 Questions with answer drafts:** (2-3 sentences each, direct, no CTAs, no business mention)
+Q1: | A:
+Q2: | A:
+Q3: | A:
+Q4: | A:
+Q5: | A:
+
+---
+## CONCLUSION
+**Key Summary Points (3):**
+**Strong CTA:** (firm name, city, phone/email/website)
+**Word Count:** 200-250 words
+
+---
+## CONTENT BRIEF
+**Target Audience:**
+**Tone and Voice:** (2nd person "you", grade 6-8)
+**Key Messages (3-5):**
+**SEO Strategy:** (keyword placement, internal link slots, E-E-A-T signals)
+**CTA Rules:** Exactly 2 CTAs total. None in intro. One soft mid-content. One strong in conclusion.
+
+RULES: Question-based H2s. Statement-based H3s. No em dashes. No vague headings.`;
+
+          const user = `BRAND CONTEXT:\n${brandData}\n\nTOPIC: ${inp.topic}\nPRIMARY KEYWORD: ${inp.pk}\nSECONDARY KEYWORDS: ${inp.sk}\nENTITIES: ${inp.entities}\nSEARCH INTENT: ${inp.intent}\nCONTENT TYPE: ${inp.contentType}\nBUSINESS: ${inp.bizName}\n\nRESEARCH FINDINGS:\n${research}\n\n${revise ? `REVISION REQUEST:\n${oNotes}\n\nEXISTING OUTLINE:\n${outline}` : ""}`;
+
+          const r = await api(sys, user, 8000);
+          setOutline(r); setONotes(""); setPhase(3);
+        } catch (e) { setErr(e.message); }
+        setLoading(false);
+      };
+
+      const runArticle = async (revise = false) => {
+        setLoading(true); setErr("");
+
+        try {
+          if (revise && aNotes) {
+            setLoadMsg("Revising article...");
+            const revSys = `You are a legal SEO content writer. Apply the revision request to the existing article while keeping all sections intact.
+Keep Why Choose Us, FAQ, and Conclusion exactly as structured. Only modify what the revision request specifies.
+Return the full revised article in clean markdown.`;
+            const r = await api(revSys, `REVISION REQUEST:\n${aNotes}\n\nEXISTING ARTICLE:\n${article}`, 12000);
+            setArticle(r); setANotes(""); setPhase(4);
+            setLoading(false); return;
+          }
+
+          const context = `BRAND: ${inp.bizName}
+PRIMARY KEYWORD: ${inp.pk}
+SECONDARY KEYWORDS: ${inp.sk}
+ENTITIES: ${inp.entities}
+TOPIC: ${inp.topic}
+SEARCH INTENT: ${inp.intent}
+
+BRAND CONTEXT:
+${brandData}
+
+APPROVED OUTLINE:
+${outline}
+
+RESEARCH DATA:
+${research}`;
+
+          setLoadMsg("Writing intro and main body...");
+          const part1Sys = `You are a legal SEO content writer for personal injury law firms.
+
+LEGAL SAFETY: No outcome guarantees. Use "may be eligible", "can pursue", "depending on the facts". Flag uncertain stats with [VERIFY].
+
+Write ONLY these sections now — nothing else:
+
+## SECTION 1: H1 TITLE
+One title using the primary keyword naturally. No clickbait.
+
+## SECTION 2: META DESCRIPTION
+150-160 characters. Keyword-rich.
+
+## SECTION 3: INTRODUCTION (300-350 words)
+- Open with an empathetic question or relatable statement about the reader's situation
+- Answer it directly in the next 2-3 sentences
+- Mention the firm name naturally once to show expertise
+- Add lead-in phrase (e.g. "Here is what this guide covers:") + 3-5 takeaway bullets
+- ZERO CTAs. ZERO business promotion.
+
+## SECTION 4: MAIN BODY
+Follow every H2 and H3 from the approved outline in exact order.
+
+For EACH H2 section:
+- Write 2-3 focused paragraphs (not more) answering the H2 question directly
+- First paragraph: direct answer to the heading question
+- Second paragraph: supporting explanation, legal context, or process detail
+- Third paragraph (if needed): real-world scenario or practical implication
+- Under relevant H3s: use bullet lists for steps or checklists, tables for comparisons or timelines
+- Where outline specifies a table: write a proper markdown table
+- Include at least 1 real external link per H2 using format [anchor text](URL) — use credible sources: gov sites, NHTSA, CDC, state court websites, bar associations
+- No filler sentences. No generic openers. No repetition between sections.
+
+## SECTION 5: SOFT MID-CONTENT CTA
+After the 3rd or 4th H2. One sentence only. Mention firm name and city naturally.
+
+STYLE: Plain English. Active voice. Second-person "you". Grade 6-8. Short paragraphs. No em dashes.
+SEO: Bold primary keyword on first use only. Bold each secondary keyword on first use only.
+
+Stop after the mid-content CTA. Do not write Why Choose Us, FAQ, or Conclusion yet.`;
+
+          const part1 = await api(part1Sys, context, 8000);
+
+          setLoadMsg("Writing Why Choose Us, FAQ, and Conclusion...");
+          const part2Sys = `You are a legal SEO content writer for personal injury law firms.
+
+LEGAL SAFETY: No outcome guarantees. Flag uncertain stats with [VERIFY].
+
+Write ONLY these three sections. Write every word in full — do not truncate or summarize.
+
+---
+
+## WHY CHOOSE US (250-300 words)
+
+Use the exact heading from the outline.
+
+Structure:
+1. Opening paragraph (2-3 sentences): state what makes the firm the right choice — specific, factual, no fluff
+2. Markdown table — 2 columns: "What We Offer" | "What It Means for You" — exactly 6 rows using real firm data from brand context (fees, languages, availability, experience, awards, location)
+3. Three bullet points: specific USPs from the brand context
+4. One closing sentence: mention firm awards, years of experience, or language availability
+
+---
+
+## FAQ
+
+Use exactly the 5 FAQ questions from the approved outline.
+
+Format each as:
+**Q: [question]**
+[Answer in 2-3 sentences. Direct. No CTA. No business mention. No filler.]
+
+---
+
+## CONCLUSION (200-250 words)
+
+Structure:
+1. Opening line: transition sentence connecting the article topic to taking action
+2. Three-point summary: 3 short sentences each summarizing a key insight from the article
+3. Closing paragraph (2-3 sentences): empathetic, action-oriented tone
+4. Strong CTA block:
+   - Bold the firm name
+   - State the city
+   - Include phone, email, or website (from brand context)
+   - Tell the reader exactly what to do next (e.g. "Call today for a free consultation")
+
+STYLE: Plain English. Active voice. Second-person "you". No em dashes. No AI clichés.`;
+
+          const part2 = await api(part2Sys, `${context}\n\nPART 1 ALREADY WRITTEN (for context only — do not repeat):\n${part1.slice(-800)}`, 6000);
+
+          setArticle(part1.trimEnd() + "\n\n---\n\n" + part2.trimStart());
+          setANotes(""); setPhase(4);
+        } catch (e) { setErr(e.message); }
+        setLoading(false);
+      };
+
+      const copy = (txt, key) => { navigator.clipboard.writeText(txt); setCopied(key); setTimeout(() => setCopied(""), 2000); };
+      const reset = () => { setPhase(0); setBrandData(""); setResearch(""); setOutline(""); setArticle(""); setErr(""); setONotes(""); setANotes(""); };
+
+      const STEPS = [{ n: 1, l: "Inputs" }, { n: 2, l: "Research" }, { n: 3, l: "Outline" }, { n: 4, l: "Article" }];
+      const LOAD_STEPS = ["", "Analyzing website...", "Fetching competitors...", "Running deep analysis..."];
+
+      const ifield = (k, label, ph, opts = {}) => (
+        <div key={k}>
+          <label style={{ fontSize: 11, color: "#94a3b8", display: "block", marginBottom: 5, fontWeight: 500 }}>{label}</label>
+          {opts.ta
+            ? <textarea placeholder={ph} value={inp[k] || ""} onChange={e => set(k, e.target.value)}
+                style={{ width: "100%", background: "#111827", border: "1px solid #1f2937", borderRadius: 8, padding: "9px 12px", color: "#e2e8f0", fontSize: 13, outline: "none", resize: "vertical", minHeight: opts.mh || 72, boxSizing: "border-box", fontFamily: opts.mono ? "monospace" : "inherit" }}
+                onFocus={e => e.target.style.borderColor = "#f59e0b"} onBlur={e => e.target.style.borderColor = "#1f2937"} />
+            : <input placeholder={ph} value={inp[k] || ""} onChange={e => set(k, e.target.value)}
+                style={{ width: "100%", background: "#111827", border: "1px solid #1f2937", borderRadius: 8, padding: "9px 12px", color: "#e2e8f0", fontSize: 13, outline: "none", boxSizing: "border-box" }}
+                onFocus={e => e.target.style.borderColor = "#f59e0b"} onBlur={e => e.target.style.borderColor = "#1f2937"} />
+          }
+        </div>
+      );
+
+      const btn = (label, onClick, opts = {}) => (
+        <button onClick={onClick} disabled={opts.disabled}
+          style={{ padding: "10px 20px", background: opts.sec ? "#111827" : opts.ghost ? "transparent" : "#f59e0b", color: opts.sec ? "#94a3b8" : opts.ghost ? "#f59e0b" : "#0a0a0f", border: opts.ghost ? "1px solid rgba(245,158,11,0.4)" : opts.sec ? "1px solid #1f2937" : "none", borderRadius: 8, fontWeight: opts.sec || opts.ghost ? 500 : 700, fontSize: 13, cursor: opts.disabled ? "not-allowed" : "pointer", opacity: opts.disabled ? 0.4 : 1, flexShrink: 0 }}>
+          {label}
+        </button>
+      );
+
+      return (
+        <div style={{ minHeight: "100vh", background: "#080b12", color: "#e2e8f0", fontFamily: "system-ui, -apple-system, sans-serif" }}>
+
+          {/* HEADER */}
+          <div style={{ background: "#0c1018", borderBottom: "1px solid #141a26", padding: "14px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ width: 32, height: 32, background: "linear-gradient(135deg,#f59e0b,#d97706)", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>⚒️</div>
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: "#f59e0b", lineHeight: 1.1 }}>SaniX Growminio Writing Forge</div>
+                <div style={{ fontSize: 10, color: "#374151", marginTop: 2 }}>Legal SEO Content Production System</div>
+              </div>
+            </div>
+            <div style={{ textAlign: "right" }}>
+              <div style={{ fontSize: 10, color: "#374151" }}>by</div>
+              <div style={{ fontSize: 11, color: "#6b7280", fontWeight: 600 }}>Sani. Writer Growminion</div>
+            </div>
+          </div>
+
+          {/* WELCOME */}
+          {phase === 0 && (
+            <div style={{ maxWidth: 500, margin: "0 auto", padding: "60px 20px", textAlign: "center" }}>
+              <div style={{ width: 64, height: 64, background: "linear-gradient(135deg,#f59e0b,#d97706)", borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, margin: "0 auto 20px" }}>⚒️</div>
+              <h1 style={{ fontSize: 24, fontWeight: 800, color: "#f59e0b", margin: "0 0 8px" }}>SaniX Growminio Writing Forge</h1>
+              <p style={{ color: "#4b5563", fontSize: 13, marginBottom: 40, lineHeight: 1.6 }}>Provide your firm URL and topic. The system handles everything — site analysis, competitor research, outline, and full article.</p>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 36 }}>
+                {[["🌐","Site Analysis","Auto-extracts firm brand from URL"],["🔍","Deep Research","SERP + live competitor page analysis"],["📋","Smart Outline","Full E-E-A-T outline with writer brief"],["✍️","Full Article","3000-3500 words, tables, publish-ready"]].map(([ic, t, d]) => (
+                  <div key={t} style={{ background: "#0c1018", border: "1px solid #141a26", borderRadius: 12, padding: "14px 12px", textAlign: "left" }}>
+                    <div style={{ fontSize: 18, marginBottom: 6 }}>{ic}</div>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "#e2e8f0", marginBottom: 3 }}>{t}</div>
+                    <div style={{ fontSize: 11, color: "#374151" }}>{d}</div>
+                  </div>
+                ))}
+              </div>
+              <button onClick={() => setPhase(1)} style={{ padding: "13px 40px", background: "#f59e0b", color: "#0a0a0f", border: "none", borderRadius: 10, fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Start New Project →</button>
+            </div>
+          )}
+
+          {/* MAIN */}
+          {phase >= 1 && (
+            <div style={{ maxWidth: 860, margin: "0 auto", padding: "28px 16px" }}>
+
+              {/* PROGRESS */}
+              <div style={{ display: "flex", alignItems: "center", marginBottom: 28, gap: 0 }}>
+                {STEPS.map((s, i) => {
+                  const active = phase === s.n, done = phase > s.n;
+                  return (
+                    <div key={s.n} style={{ display: "flex", alignItems: "center", flex: 1 }}>
+                      <div onClick={() => done && setPhase(s.n)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 14px", borderRadius: 999, fontSize: 11, fontWeight: 600, cursor: done ? "pointer" : "default", whiteSpace: "nowrap", background: active ? "#f59e0b" : done ? "rgba(245,158,11,0.12)" : "#0c1018", color: active ? "#0a0a0f" : done ? "#f59e0b" : "#374151", border: active ? "none" : done ? "1px solid rgba(245,158,11,0.25)" : "1px solid #141a26" }}>
+                        <span>{done ? "✓" : s.n}</span><span>{s.l}</span>
+                      </div>
+                      {i < STEPS.length - 1 && <div style={{ flex: 1, height: 1, background: done ? "rgba(245,158,11,0.2)" : "#141a26", margin: "0 4px" }} />}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* ERROR */}
+              {err && (
+                <div style={{ background: "#1a0a0a", border: "1px solid #7f1d1d", borderRadius: 10, padding: "12px 16px", marginBottom: 20, fontSize: 13, color: "#fca5a5", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span>⚠️ {err}</span>
+                  <button onClick={() => setErr("")} style={{ background: "none", border: "none", color: "#f87171", cursor: "pointer" }}>✕</button>
+                </div>
+              )}
+
+              {/* LOADING */}
+              {loading && (
+                <div style={{ background: "#0c1018", border: "1px solid rgba(245,158,11,0.2)", borderRadius: 16, padding: "44px 24px", textAlign: "center", marginBottom: 20 }}>
+                  <div style={{ fontSize: 36, marginBottom: 16 }}>⚒️</div>
+                  {loadStep > 0 && (
+                    <div style={{ display: "flex", justifyContent: "center", gap: 16, marginBottom: 16, flexWrap: "wrap" }}>
+                      {LOAD_STEPS.slice(1).map((s, i) => (
+                        <div key={i} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: loadStep > i + 1 ? "#22c55e" : loadStep === i + 1 ? "#f59e0b" : "#374151" }}>
+                          <span>{loadStep > i + 1 ? "✓" : loadStep === i + 1 ? "⟳" : "○"}</span><span>{s}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <p style={{ color: "#f59e0b", fontWeight: 600, fontSize: 14, margin: "0 0 6px" }}>{loadMsg}</p>
+                  <p style={{ color: "#374151", fontSize: 12, margin: 0 }}>This may take up to 60 seconds</p>
+                </div>
+              )}
+
+              {/* PHASE 1 */}
+              {phase === 1 && !loading && (
+                <div>
+                  <div style={{ marginBottom: 20 }}>
+                    <h2 style={{ fontSize: 17, fontWeight: 700, color: "#f59e0b", margin: "0 0 4px" }}>Project Inputs</h2>
+                    <p style={{ color: "#4b5563", fontSize: 13, margin: 0 }}>Provide firm URL and content details. The system analyzes the website and competitor pages automatically.</p>
+                  </div>
+                  <div style={{ background: "#0c1018", border: "1px solid #141a26", borderRadius: 14, padding: 20, display: "grid", gap: 14 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                      {ifield("bizName", "Business Name *", "e.g., Johnson Law Group")}
+                      {ifield("url", "Website URL *", "https://www.firmname.com")}
+                    </div>
+                    {ifield("topic", "Blog Topic *", "e.g., What to Do After a Car Accident in Los Angeles")}
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                      {ifield("pk", "Primary Keyword *", "e.g., car accident lawyer Los Angeles")}
+                      {ifield("sk", "Secondary Keywords", "e.g., auto accident attorney LA, personal injury claim")}
+                    </div>
+                    {ifield("entities", "Entities", "e.g., California Vehicle Code, comparative negligence, statute of limitations", { ta: true, mh: 60 })}
+                    {ifield("compUrls", "Competitor URLs (one per line)", "https://competitor1.com/page\nhttps://competitor2.com/page\nhttps://competitor3.com/page", { ta: true, mh: 80, mono: true })}
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                      <div>
+                        <label style={{ fontSize: 11, color: "#94a3b8", display: "block", marginBottom: 5, fontWeight: 500 }}>Search Intent</label>
+                        <select value={inp.intent} onChange={e => set("intent", e.target.value)} style={{ width: "100%", background: "#111827", border: "1px solid #1f2937", borderRadius: 8, padding: "9px 12px", color: "#e2e8f0", fontSize: 13, outline: "none" }}>
+                          {INTENT_OPTIONS.map(o => <option key={o}>{o}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ fontSize: 11, color: "#94a3b8", display: "block", marginBottom: 5, fontWeight: 500 }}>Content Type</label>
+                        <select value={inp.contentType} onChange={e => set("contentType", e.target.value)} style={{ width: "100%", background: "#111827", border: "1px solid #1f2937", borderRadius: 8, padding: "9px 12px", color: "#e2e8f0", fontSize: 13, outline: "none" }}>
+                          {["Blog Post","Service Page","Location Page","FAQ Page"].map(o => <option key={o}>{o}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                  {(!inp.bizName || !inp.url || !inp.topic || !inp.pk) && <p style={{ color: "#d97706", fontSize: 11, margin: "10px 0 0" }}>⚠️ Business Name, URL, Topic, and Primary Keyword are required.</p>}
+                  <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
+                    {btn("🔍 Analyze & Research →", runFullResearch, { disabled: !inp.bizName || !inp.url || !inp.topic || !inp.pk })}
+                  </div>
+                </div>
+              )}
+
+              {/* PHASE 2 */}
+              {phase === 2 && !loading && (
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
+                    <div>
+                      <h2 style={{ fontSize: 17, fontWeight: 700, color: "#f59e0b", margin: "0 0 4px" }}>Research Report</h2>
+                      <p style={{ color: "#4b5563", fontSize: 13, margin: 0 }}>Website analyzed. Competitors fetched and reviewed. SERP patterns mapped.</p>
+                    </div>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      {btn(copied === "research" ? "✓ Copied" : "Copy", () => copy(brandData + "\n\n" + research, "research"), { sec: true })}
+                      {btn("↻ Re-run", runFullResearch, { sec: true })}
+                    </div>
+                  </div>
+                  {brandData && (
+                    <details style={{ background: "#0c1018", border: "1px solid #141a26", borderRadius: 12, marginBottom: 12, overflow: "hidden" }}>
+                      <summary style={{ padding: "12px 16px", cursor: "pointer", fontSize: 12, fontWeight: 600, color: "#94a3b8" }}>🏢 Firm Profile — extracted from website ▾</summary>
+                      <div style={{ padding: "0 16px 16px", maxHeight: 260, overflowY: "auto" }}><MdView content={brandData} /></div>
+                    </details>
+                  )}
+                  <div style={{ background: "#0c1018", border: "1px solid #141a26", borderRadius: 14, padding: 20, maxHeight: "55vh", overflowY: "auto", marginBottom: 16 }}>
+                    <MdView content={research} />
+                  </div>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    {btn("📋 Build Outline →", () => runOutline(false))}
+                    {btn("← Edit Inputs", () => setPhase(1), { sec: true })}
+                  </div>
+                </div>
+              )}
+
+              {/* PHASE 3 */}
+              {phase === 3 && !loading && (
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
+                    <div>
+                      <h2 style={{ fontSize: 17, fontWeight: 700, color: "#f59e0b", margin: "0 0 4px" }}>Content Outline</h2>
+                      <p style={{ color: "#4b5563", fontSize: 13, margin: 0 }}>Review, request changes, or approve to write the article.</p>
+                    </div>
+                    {btn(copied === "outline" ? "✓ Copied" : "Copy Outline", () => copy(outline, "outline"), { sec: true })}
+                  </div>
+                  <div style={{ background: "#0c1018", border: "1px solid #141a26", borderRadius: 14, padding: 20, maxHeight: "50vh", overflowY: "auto", marginBottom: 14 }}>
+                    <MdView content={outline} />
+                  </div>
+                  <div style={{ background: "#0c1018", border: "1px solid rgba(245,158,11,0.2)", borderRadius: 12, padding: 14, marginBottom: 16 }}>
+                    <label style={{ fontSize: 11, color: "#f59e0b", fontWeight: 600, display: "block", marginBottom: 6 }}>Request Changes (optional)</label>
+                    <textarea placeholder="e.g., Expand the insurance claims section. Make intro more empathetic. Add a medical bills section..."
+                      value={oNotes} onChange={e => setONotes(e.target.value)}
+                      style={{ width: "100%", background: "#111827", border: "1px solid #1f2937", borderRadius: 8, padding: "9px 12px", color: "#e2e8f0", fontSize: 13, outline: "none", resize: "vertical", minHeight: 68, boxSizing: "border-box" }} />
+                  </div>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    {btn("✍️ Write Article →", () => runArticle(false))}
+                    {oNotes && btn("↻ Revise Outline", () => runOutline(true), { ghost: true })}
+                    {btn("↻ Regenerate", () => runOutline(false), { sec: true })}
+                    {btn("← Research", () => setPhase(2), { sec: true })}
+                  </div>
+                </div>
+              )}
+
+              {/* PHASE 4 */}
+              {phase === 4 && !loading && (
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
+                    <div>
+                      <h2 style={{ fontSize: 17, fontWeight: 700, color: "#f59e0b", margin: "0 0 4px" }}>Final Article</h2>
+                      <p style={{ color: "#4b5563", fontSize: 13, margin: 0 }}>Publish-ready. Copy markdown directly into your CMS.</p>
+                    </div>
+                    <button onClick={() => copy(article, "article")} style={{ padding: "9px 20px", background: copied === "article" ? "rgba(34,197,94,0.15)" : "#f59e0b", color: copied === "article" ? "#22c55e" : "#0a0a0f", border: copied === "article" ? "1px solid rgba(34,197,94,0.4)" : "none", borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                      {copied === "article" ? "✓ Copied!" : "📋 Copy Markdown"}
+                    </button>
+                  </div>
+                  <div style={{ background: "#0c1018", border: "1px solid #141a26", borderRadius: 14, padding: 20, maxHeight: "58vh", overflowY: "auto", marginBottom: 14 }}>
+                    <MdView content={article} />
+                  </div>
+                  <div style={{ background: "#0c1018", border: "1px solid rgba(245,158,11,0.2)", borderRadius: 12, padding: 14, marginBottom: 16 }}>
+                    <label style={{ fontSize: 11, color: "#f59e0b", fontWeight: 600, display: "block", marginBottom: 6 }}>Request Revisions (optional)</label>
+                    <textarea placeholder="e.g., Expand Why Choose Us. Strengthen the conclusion CTA. Add a comparison table in section 3..."
+                      value={aNotes} onChange={e => setANotes(e.target.value)}
+                      style={{ width: "100%", background: "#111827", border: "1px solid #1f2937", borderRadius: 8, padding: "9px 12px", color: "#e2e8f0", fontSize: 13, outline: "none", resize: "vertical", minHeight: 68, boxSizing: "border-box" }} />
+                  </div>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    {aNotes && btn("↻ Revise Article", () => runArticle(true), { ghost: true })}
+                    {btn("↻ Regenerate", () => runArticle(false), { sec: true })}
+                    {btn("← Outline", () => setPhase(3), { sec: true })}
+                    {btn("🏠 New Project", reset, { sec: true })}
+                  </div>
+                </div>
+              )}
+
+            </div>
+          )}
+
+          <div style={{ borderTop: "1px solid #0c1018", padding: "14px 24px", textAlign: "center", marginTop: 40 }}>
+            <p style={{ fontSize: 10, color: "#1f2937", margin: 0 }}>⚒️ SaniX Growminio Writing Forge — Legal SEO Content Production System — by Sani. Writer Growminion</p>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(React.createElement(App));
+  </script>
+</body>
+</html>
